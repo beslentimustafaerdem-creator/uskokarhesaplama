@@ -10,14 +10,21 @@ const bugun = () => { const d = new Date(); return d.getFullYear() + "-" + Strin
 const gun = d => d ? d.split("-").reverse().join(".") : "–";
 const KEY = "item-takip-v1";
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-let alis = [], satis = [], kOzet = "", tTimer, tamamSet = new Set(), kalanSon = [];
+let alis = [], satis = [], kOzet = "", tTimer, tamamSet = new Set(), kalanSon = [], gunKur = {}, goc = false;
 
 const gecerli = a => Array.isArray(a) ? a.filter(x => x && typeof x.n === "string" && x.n && x.a > 0 && x.p > 0) : [];
+// Satışın kendi vergi oranı (kayıt anında sabitlenir); yoksa verilen yedek oran kullanılır
+const vx = (x, v) => typeof x.v === "number" && x.v >= 0 && x.v <= .99 ? x.v : v;
 let saveT, loggedIn = false;
 const uygula = d => {
   alis = gecerli(d.alis); satis = gecerli(d.satis);
   alis.forEach(x => { if (!x.id) x.id = uid(); });
   if (d.inp) document.querySelectorAll(".ayar").forEach(a => { if (a.id in d.inp) { if (a.type === "checkbox") a.checked = d.inp[a.id] === "true"; else a.value = d.inp[a.id]; } });
+  gunKur = {};
+  if (d.gunMTL && typeof d.gunMTL === "object") for (const [k, x] of Object.entries(d.gunMTL)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && x > 0) gunKur[k] = +x;
+  // Eski kayıtlarda vergi oranı yok: şu anki oranla bir kez sabitle
+  const v0 = Math.min(num("vergi") / 100, .99);
+  satis.forEach(x => { if (!(typeof x.v === "number" && x.v >= 0 && x.v <= .99)) { x.v = v0; goc = true; } });
 };
 const api = async (url, method = "GET", body) => {
   const r = await fetch(url, {method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin"});
@@ -32,7 +39,7 @@ const kaydet = () => {
   $("syncMsg").textContent = "Kaydediliyor…";
   saveT = setTimeout(async () => {
     const inp = Object.fromEntries([...document.querySelectorAll(".ayar")].map(a => [a.id, a.type === "checkbox" ? String(a.checked) : a.value]));
-    try { await api("/api/data", "PUT", {alis, satis, inp}); $("syncMsg").textContent = "Kaydedildi"; }
+    try { await api("/api/data", "PUT", {alis, satis, inp, gunMTL: gunKur}); $("syncMsg").textContent = "Kaydedildi"; }
     catch (e) { if (e.status === 401) showAuth(); else $("syncMsg").textContent = "Kaydedilemedi, bağlantını kontrol et."; }
   }, 600);
 };
@@ -65,14 +72,14 @@ function lotDoldur() {
 
 function logTablo(arr, id, tip, v) {
   const net = tip === "s";
-  let t = row(["İtem", "Gün", "Adet × fiyat", net ? "Brüt" : "Toplam", ...(net ? ["Net"] : []), ""], "th");
+  let t = row(["İtem", "Gün", "Adet × fiyat", net ? "Brüt" : "Toplam", ...(net ? ["Vergi", "Net"] : []), ""], "th");
   arr.forEach((x, i) => {
     const b = x.a * x.p;
-    t += row([itemHucre(x), gun(x.d), `${f(x.a)} × ${f(x.p, 1).replace(/,0$/, "")}k`, m(b), ...(net ? [m(b * (1 - v))] : []),
+    t += row([itemHucre(x), gun(x.d), `${f(x.a)} × ${f(x.p, 1).replace(/,0$/, "")}k`, m(b), ...(net ? [`%${f(vx(x, v) * 100, 1).replace(/,0$/, "")}`, m(b * (1 - vx(x, v)))] : []),
       `<button type="button" data-t="${tip}" data-i="${i}" aria-label="Satırı sil">Sil</button>`], "td", tamamSet.has(x.n.trim().toLowerCase()) ? "tam" : "");
   });
-  const ta = arr.reduce((s, x) => s + x.a, 0), tb = arr.reduce((s, x) => s + x.a * x.p, 0);
-  if (arr.length) t += row(["<b>Toplam</b>", "", `<b>${f(ta)} adet</b>`, `<b>${m(tb)}</b>`, ...(net ? [`<b>${m(tb * (1 - v))}</b>`] : []), ""]);
+  const ta = arr.reduce((s, x) => s + x.a, 0), tb = arr.reduce((s, x) => s + x.a * x.p, 0), tn = arr.reduce((s, x) => s + x.a * x.p * (1 - vx(x, v)), 0);
+  if (arr.length) t += row(["<b>Toplam</b>", "", `<b>${f(ta)} adet</b>`, `<b>${m(tb)}</b>`, ...(net ? ["", `<b>${m(tn)}</b>`] : []), ""]);
   $(id).innerHTML = arr.length ? t : `<tr><td class="bos">Henüz kayıt yok.</td></tr>`;
 }
 
@@ -80,15 +87,26 @@ function gunlukTablo(smal, v, mTL) {
   const gunler = new Map();
   satis.forEach((x, i) => {
     const k = x.d || "", g = gunler.get(k) || {a: 0, net: 0, mal: 0};
-    g.a += x.a; g.net += x.a * x.p * (1 - v); g.mal += smal[i];
+    g.a += x.a; g.net += x.a * x.p * (1 - vx(x, v)); g.mal += smal[i];
     gunler.set(k, g);
   });
-  let t = row(["Gün", "Satılan adet", "Net gelir", "Maliyet", "Kâr", "Kâr (TL)"], "th");
+  const act = document.activeElement;
+  let t = row(["Gün", "Satılan adet", "Net gelir", "Maliyet", "Kâr", "1m (TL)", "Kâr (TL)"], "th");
+  let toplam = 0;
   [...gunler.entries()].sort((a, b) => b[0].localeCompare(a[0])).forEach(([k, g]) => {
-    const kr = g.net - g.mal, c = kr < -.005 ? "bad" : "good";
-    t += row([k ? gun(k) : "Tarihsiz", f(g.a), m(g.net), m(g.mal), `<span class="${c}">${sg(kr)}</span>`, `<span class="${c}">${f(kr / 1000 * mTL)} TL</span>`]);
+    const kur = k && gunKur[k] > 0 ? gunKur[k] : mTL;
+    const kr = g.net - g.mal, c = kr < -.005 ? "bad" : "good", tl = kr / 1000 * kur;
+    toplam += tl;
+    const duzen = act && act.classList && act.classList.contains("gkur") && act.dataset.d === k;
+    const deger = duzen ? act.value : (gunKur[k] ? String(gunKur[k]).replace(".", ",") : "");
+    const girdi = k
+      ? `<input class="gkur" data-d="${esc(k)}" inputmode="decimal" value="${esc(deger)}" placeholder="${f(mTL, 2).replace(/,00$/, "")}" aria-label="${gun(k)} için 1m kaç TL">`
+      : f(mTL, 2).replace(/,00$/, "");
+    t += row([k ? gun(k) : "Tarihsiz", f(g.a), m(g.net), m(g.mal), `<span class="${c}">${sg(kr)}</span>`, girdi, `<span class="${c}">${f(tl)} TL</span>`]);
   });
+  if (gunler.size) t += row(["<b>Toplam</b>", "", "", "", "", "", `<b class="${toplam < -.005 ? "bad" : "good"}">${f(toplam)} TL</b>`]);
   $("gunTab").innerHTML = gunler.size ? t : `<tr><td class="bos">Satış ekleyince günlük kâr burada görünür.</td></tr>`;
+  return toplam;
 }
 
 function alisTablo(kalan, alisT, stokMal) {
@@ -111,13 +129,13 @@ function hesapla() {
   const items = new Map();
   const al = n => {
     const k = n.trim().toLowerCase();
-    if (!items.has(k)) items.set(k, {ad: n.trim(), ba: 0, bt: 0, sa: 0, sb: 0, lots: [], mal: 0});
+    if (!items.has(k)) items.set(k, {ad: n.trim(), ba: 0, bt: 0, sa: 0, sb: 0, sn: 0, lots: [], mal: 0});
     return items.get(k);
   };
   const kalan = alis.map(x => x.a), smal = satis.map(() => 0);
   alis.forEach((x, idx) => { const i = al(x.n); i.ba += x.a; i.bt += x.a * x.p; i.lots.push(idx); });
   satis.forEach((x, sIdx) => {
-    const i = al(x.n); i.sa += x.a; i.sb += x.a * x.p;
+    const i = al(x.n); i.sa += x.a; i.sb += x.a * x.p; i.sn += x.a * x.p * (1 - vx(x, v));
     let need = x.a;
     const sec = x.l ? alis.findIndex(l => l.id === x.l) : -1;
     const sira = sec >= 0 && i.lots.includes(sec) ? [sec, ...i.lots.filter(z => z !== sec)] : i.lots;
@@ -128,12 +146,12 @@ function hesapla() {
     }
   });
 
-  let alisT = 0, brut = 0, maliyet = 0, stokMal = 0, satAdet = 0;
+  let alisT = 0, brut = 0, netT = 0, maliyet = 0, stokMal = 0, satAdet = 0;
   const uy = [];
   let tbl = row(["İtem", "Alış adet", "Ort. alış", "Satış adet", "Ort. satış", "Stok", "Kâr", "Kâr/adet"], "th");
   for (const i of items.values()) {
-    const ort = i.ba ? i.bt / i.ba : 0, mal = i.mal, kar = i.sb * (1 - v) - mal, stok = i.ba - i.sa;
-    alisT += i.bt; brut += i.sb; maliyet += mal; satAdet += i.sa;
+    const ort = i.ba ? i.bt / i.ba : 0, mal = i.mal, kar = i.sn - mal, stok = i.ba - i.sa;
+    alisT += i.bt; brut += i.sb; netT += i.sn; maliyet += mal; satAdet += i.sa;
     if (!i.ba && i.sa) uy.push(`${esc(i.ad)}: alış kaydı yok, maliyeti 0 sayıldı.`);
     else if (stok < 0) uy.push(`${esc(i.ad)}: aldığından ${f(-stok)} adet fazla satılmış.`);
     tbl += row([esc(i.ad), f(i.ba), ort ? m(ort) : "–", f(i.sa), i.sa ? m(i.sb / i.sa) : "–",
@@ -146,7 +164,7 @@ function hesapla() {
   stokMal = alis.reduce((s, x, i) => s + kalan[i] * x.p, 0);
   tamamSet = new Set([...items].filter(([k, i]) => i.ba && i.ba === i.sa).map(([k]) => k));
   logTablo(satis, "sTab", "s", v);
-  gunlukTablo(smal, v, mTL);
+  const gunTl = gunlukTablo(smal, v, mTL);
   alisTablo(kalan, alisT, stokMal);
   const sel = $("sN"), onceki = sel.value;
   const secenek = [...items.values()].filter(i => i.ba);
@@ -159,8 +177,8 @@ function hesapla() {
   $("aToplam").innerHTML = alis.length ? st("Alışın toplam maliyeti", m(alisT)) + st("Kalan stok maliyeti", m(stokMal)) + st("Kalan stok (TL)", mTL ? f(stokMal / 1000 * mTL) + " TL" : "–") : "";
   $("urunler").innerHTML = [...items.values()].map(i => `<option value="${esc(i.ad)}">`).join("");
 
-  const net = brut * (1 - v), kar = net - maliyet, kc = kar < -.005 ? "bad" : "good";
-  const karTl = kar / 1000 * mTL, yuzde = maliyet ? kar / maliyet * 100 : 0;
+  const net = netT, kar = net - maliyet, kc = kar < -.005 ? "bad" : "good";
+  const karTl = gunTl, yuzde = maliyet ? kar / maliyet * 100 : 0;
   $("net").className = "big " + kc;
   $("net").textContent = sg(kar);
   $("ozet").innerHTML = `Gerçekleşen ${kar < 0 ? "zarar" : "kâr"}: <b class="${kc}">${f(karTl)} TL</b> (%${f(yuzde, 1)})` +
@@ -221,6 +239,7 @@ function ekle(tip) {
   const kayitObj = {n, a, p, d: $(tip + "D").value || bugun()};
   if (tip === "a") kayitObj.id = uid();
   else {
+    kayitObj.v = Math.min(num("vergi") / 100, .99); // vergi oranı kayıt anında sabitlenir
     const lid = $("sL").value;
     if (lid) {
       const li = alis.findIndex(l => l.id === lid);
@@ -256,7 +275,7 @@ $("kopya").addEventListener("click", async () => {
 $("temizle").addEventListener("click", () => {
   const b = $("temizle");
   if (b.dataset.s) {
-    alis = []; satis = []; kaydet();
+    alis = []; satis = []; gunKur = {}; kaydet();
     delete b.dataset.s; b.textContent = "Kayıtları temizle";
     clearTimeout(tTimer);
     hesapla();
@@ -267,11 +286,23 @@ $("temizle").addEventListener("click", () => {
   tTimer = setTimeout(() => { delete b.dataset.s; b.textContent = "Kayıtları temizle"; }, 3000);
 });
 $("sN").addEventListener("change", lotDoldur);
+$("gunTab").addEventListener("input", e => {
+  const i = e.target.closest(".gkur");
+  if (!i) return;
+  const d = i.dataset.d, x = parseFloat(i.value.replace(",", "."));
+  if (x > 0) gunKur[d] = x; else delete gunKur[d];
+  const pos = i.selectionStart;
+  kaydet(); hesapla();
+  const n = [...document.querySelectorAll(".gkur")].find(z => z.dataset.d === d);
+  if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} }
+});
+$("gunTab").addEventListener("focusin", e => { if (e.target.select && e.target.classList.contains("gkur")) e.target.select(); });
 $("aD").value = $("sD").value = bugun();
 const showApp = async user => {
   const d = await api("/api/data");
   uygula(d.data || {});
   loggedIn = true;
+  if (goc) { goc = false; kaydet(); }
   $("kullanici").textContent = user.username;
   $("auth").hidden = true; $("app").hidden = false;
   hesapla();
