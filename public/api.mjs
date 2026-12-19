@@ -165,13 +165,21 @@ export default async (req, context) => {
       case "PUT /api/data": {
         const u = await authUser(req);
         if (!u) return err(401, "Giriş yapman gerekiyor.");
-        const { alis, satis, inp, gunMTL } = body;
+        const { alis, satis, inp, gunMTL, pus } = body;
         if (!okList(alis) || !okList(satis) || (inp && typeof inp !== "object")) return err(400, "Geçersiz veri.");
         if (gunMTL !== undefined && (!gunMTL || typeof gunMTL !== "object" || Array.isArray(gunMTL))) return err(400, "Geçersiz veri.");
         const gun = Object.fromEntries(Object.entries(gunMTL || {})
           .filter(([k, x]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof x === "number" && x > 0 && x < 1e6)
           .slice(0, 3000));
-        const clean = { alis, satis, gunMTL: gun, inp: Object.fromEntries(Object.entries(inp || {}).slice(0, 40).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 40)])) };
+        const PP = pus && typeof pus === "object" ? pus : {};
+        const okN = x => x && typeof x === "object" && typeof x.n === "string" && x.n.length <= 80;
+        if ((PP.stok !== undefined && (!Array.isArray(PP.stok) || PP.stok.length > 500 || !PP.stok.every(okN))) || (PP.sat !== undefined && (!Array.isArray(PP.sat) || PP.sat.length > 20000 || !PP.sat.every(okN)))) return err(400, "Geçersiz veri.");
+        const nf = x => Number.isFinite(x) && x >= 0 && x < 1e9 ? x : 0;
+        const cleanPus = {
+          stok: (PP.stok || []).map(x => ({ n: x.n, a: nf(x.a), p: nf(x.p) })),
+          sat: (PP.sat || []).map(x => ({ n: x.n, a: nf(x.a), p: nf(x.p), d: /^\d{4}-\d{2}-\d{2}$/.test(x.d) ? x.d : "", mal: nf(x.mal), kur: nf(x.kur), v: Math.min(nf(x.v), .99) }))
+        };
+        const clean = { alis, satis, gunMTL: gun, pus: cleanPus, inp: Object.fromEntries(Object.entries(inp || {}).slice(0, 40).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 40)])) };
         await q("INSERT INTO user_data(user_id, json) VALUES($1, $2::jsonb) ON CONFLICT (user_id) DO UPDATE SET json = EXCLUDED.json, updated = now()", [u.id, JSON.stringify(clean)]);
         return json(200, { ok: true });
       }

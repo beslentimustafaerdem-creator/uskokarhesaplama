@@ -68,3 +68,11 @@ footer.note{text-align:center}
 .legal ul{margin:10px 0 0;padding-left:20px}
 .legal-tablo td,.legal-tablo th{white-space:normal;text-align:left;vertical-align:top}
 mark.doldur{background:color-mix(in srgb,var(--acc) 30%,transparent);color:inherit;padding:0 3px;border-radius:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.chips button[aria-pressed=true]{background:var(--acc);color:var(--card);border-color:var(--acc);font-weight:600}
+.pin{width:84px;padding:6px 8px;font-size:.85rem;text-align:right}
+#cGun td:nth-child(2),#cGun th:nth-child(2),#cGun td:first-child{text-align:left}
+#pStok td:nth-child(2),#pStok th:nth-child(2),#pSat td:nth-child(2),#pSat th:nth-child(2){text-align:left}
+#pStok td:first-child,#pSat td:first-child{text-align:left}
+#undo{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:12px;align-items:center;max-width:92vw;background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:12px;box-shadow:0 4px 18px #0005;z-index:9;font-size:.85rem}
+#undo button{background:transparent;color:inherit;border-color:currentColor;font-weight:600}

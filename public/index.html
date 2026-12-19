@@ -28,7 +28,7 @@
 <main id="app" hidden>
 <header class="hd"><h1>İtem alım-satım takibi</h1><div class="who"><span id="kullanici"></span><button type="button" id="cikis">Çıkış</button><button type="button" id="hesapSil">Hesabı sil</button></div></header>
 <p class="note" id="syncMsg" style="margin:0" aria-live="polite"></p>
-<nav class="vtabs" role="tablist"><button type="button" data-tab="takip" role="tab" aria-selected="true">Takip</button><button type="button" data-tab="genie" role="tab" aria-selected="false">Genie maliyeti</button></nav>
+<nav class="vtabs" role="tablist"><button type="button" data-tab="takip" role="tab" aria-selected="true">Takip</button><button type="button" data-tab="genie" role="tab" aria-selected="false">Puss Pazarı</button></nav>
 <div id="tabTakip">
 
 <section>
@@ -101,35 +101,50 @@
     <label class="full">3200 cash kaç TL?<input class="ayar" id="cCash" inputmode="decimal" value="1900"></label>
     <label>Cash alırken 1m (TL)<input class="ayar" id="cBaz" inputmode="decimal" value="13,5"></label>
     <label>Satarken 1m (TL)<input class="ayar" id="cSat" inputmode="decimal" value="12"></label>
-    <label>Genie kâr marjı (%)<input class="ayar" id="cMg" inputmode="decimal" value="15"></label>
-    <label>Hammer kâr marjı (%)<input class="ayar" id="cMh" inputmode="decimal" value="15"></label>
-    <label class="full">Satış vergisi (%)<input class="ayar" id="cVergi" inputmode="decimal" value="3"></label>
-    <label>Genie adedi<input class="ayar" id="cG" inputmode="numeric" value="129"></label>
-    <label>Hammer adedi<input class="ayar" id="cH" inputmode="numeric" value="129"></label>
-    <label>Genie pazar fiyatı (m)<input class="ayar" id="cPg" inputmode="decimal" value="8" placeholder="boş = marja göre"></label>
-    <label>Hammer pazar fiyatı (m)<input class="ayar" id="cPh" inputmode="decimal" value="5,3" placeholder="boş = marja göre"></label>
+    <label>Kâr marjı (%)<input class="ayar" id="cMg" inputmode="decimal" value="15"></label>
+    <label>Satış vergisi (%)<input class="ayar" id="cVergi" inputmode="decimal" value="3"></label>
   </div>
   <label class="check"><input class="ayar" type="checkbox" id="cEkle">Vergiyi satış fiyatına ekle</label>
 </section>
 <section aria-live="polite">
   <h2>Sonuç</h2>
-  <label style="margin-bottom:14px">Kazandığın m'yi satarken 1m (TL)<input class="ayar" id="cMTL" inputmode="decimal" value="12"></label>
   <div id="cNet" class="big"></div>
   <div id="cOzet"></div>
+  <div class="stats" id="cStats"></div>
+  <div class="scroll"><table id="cGun"></table></div>
   <p class="note" id="cBe"></p>
 </section>
-<section>
-  <h2>Oyun parası (satarken 1m fiyatına göre)</h2>
-  <div class="scroll"><table id="cOyun"></table></div>
+<section id="pStokSec">
+  <h2>Elimde olanlar</h2>
+  <div class="scroll"><table id="pStok"></table></div>
+  <p class="note">Adet elindeki toplamdır. Pazar (m) boşsa gri yazı, kâr marjına göre önerilen fiyattır.</p>
 </section>
 <section>
-  <h2>TL detayı (ilan: cash alırken 1m fiyatına göre)</h2>
-  <div class="scroll"><table id="cTl"></table></div>
+  <h2>Satılanlar</h2>
+  <div class="form sf">
+    <label class="w2">Ürün<input id="pN" list="pUrun" placeholder="Spirit of Genie ×10" autocomplete="off"></label>
+    <label>Adet<input id="pA" inputmode="numeric" placeholder="50"></label>
+    <label>Satış (m)<input id="pP" inputmode="decimal" placeholder="7,5"></label>
+    <label>Gün<input id="pD" type="date"></label>
+    <button type="button" id="pEkle">Ekle</button>
+  </div>
+  <datalist id="pUrun"></datalist>
+  <div class="warn" id="pHata"></div>
+  <div class="scroll"><table id="pSat"></table></div>
+  <p class="note">Her satış, eklendiği andaki maliyet, 1m kuru ve vergiyle sabitlenir; sonradan girdileri değiştirsen etkilenmez.</p>
+</section>
+<section>
+  <h2>Ürünler</h2>
+  <label>Ürün ara<input id="pAra" placeholder="genie, speed, premium…" autocomplete="off"></label>
+  <div class="chips" id="pKat"></div>
+  <div class="scroll"><table id="pList"></table></div>
+  <p class="note">Cash fiyatları paket başınadır (ByNoKO, 22.02.2025 listesi).</p>
 </section>
 </div>
 <footer class="note"><a href="/kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a></footer>
 </main>
 
+<div id="undo" hidden><span id="undoT"></span><button type="button" id="undoB"></button></div>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -20,6 +20,7 @@ const uygula = d => {
   alis = gecerli(d.alis); satis = gecerli(d.satis);
   alis.forEach(x => { if (!x.id) x.id = uid(); });
   if (d.inp) document.querySelectorAll(".ayar").forEach(a => { if (a.id in d.inp) { if (a.type === "checkbox") a.checked = d.inp[a.id] === "true"; else a.value = d.inp[a.id]; } });
+  pusYukle(d);
   gunKur = {};
   if (d.gunMTL && typeof d.gunMTL === "object") for (const [k, x] of Object.entries(d.gunMTL)) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && x > 0) gunKur[k] = +x;
   // Eski kayıtlarda vergi oranı yok: şu anki oranla bir kez sabitle
@@ -39,7 +40,7 @@ const kaydet = () => {
   $("syncMsg").textContent = "Kaydediliyor…";
   saveT = setTimeout(async () => {
     const inp = Object.fromEntries([...document.querySelectorAll(".ayar")].map(a => [a.id, a.type === "checkbox" ? String(a.checked) : a.value]));
-    try { await api("/api/data", "PUT", {alis, satis, inp, gunMTL: gunKur}); $("syncMsg").textContent = "Kaydedildi"; }
+    try { await api("/api/data", "PUT", {alis, satis, inp, gunMTL: gunKur, pus}); $("syncMsg").textContent = "Kaydedildi"; }
     catch (e) { if (e.status === 401) showAuth(); else $("syncMsg").textContent = "Kaydedilemedi, bağlantını kontrol et."; }
   }, 600);
 };
@@ -197,38 +198,7 @@ function hesapla() {
     st("Sermaye değişimi", sBasTl ? "%" + f(karTl / sBasTl * 100, 1) : "–", kc) +
     st("Stoktaki ürün (maliyet)", f(stokMal / 1000 * mTL) + " TL");
   kOzet = `İtem takibi: gerçekleşen ${kar < 0 ? "zarar" : "kâr"} ${sg(kar)} (${f(karTl)} TL, %${f(yuzde, 1)}). Güncel sermaye ${f(guncel)} TL.`;
-  genieHesapla();
-}
-
-function genieHesapla() {
-  const cashTl = num("cCash") / 3200, baz = num("cBaz"), sat = num("cSat");
-  const v = Math.min(num("cVergi") / 100, .99);
-  const ekle = $("cEkle").checked, bol = ekle ? 1 - v : 1;
-  let gM = 0, gI = 0, tCash = 0;
-  let oyun = row(["Ürün (adet başı)", "Maliyet", "Satış fiyatı", "Ele geçen"], "th");
-  let tl = row(["Ürün", "Maliyet/adet", "İlan", "Kâr/adet", "Toplam", "Kâr %"], "th");
-  for (const [ad, cash, adetId, marjId, fiyatId] of [["Genie", 149, "cG", "cMg", "cPg"], ["Genie Hammer", 99, "cH", "cMh", "cPh"]]) {
-    const adet = Math.floor(num(adetId)), maliyet = cash * cashTl;
-    const marj = num(marjId) / 100;
-    const mk = sat ? maliyet / sat * 1000 : 0, sabit = num(fiyatId);
-    const ik = sabit ? sabit * 1000 : mk * (1 + marj) / bol;
-    const ilan = sabit || (baz ? maliyet / baz * (1 + marj) / bol : 0);
-    const fark = ilan * sat * (1 - v) - maliyet;
-    const cls = fark < -.005 ? "bad" : "good";
-    gM += mk * adet; gI += ik * adet; tCash += cash * adet;
-    oyun += row([ad, m(mk), m(ik), m(ik * (1 - v))]);
-    tl += row([`${ad} ×${adet}`, f(maliyet, 2) + " TL", f(ilan * 1000) + "k",
-      `<span class="${cls}">${f(fark, 2)} TL</span>`, `<span class="${cls}">${f(fark * adet)} TL</span>`,
-      `<span class="${cls}">%${f(maliyet ? fark / maliyet * 100 : 0, 1)}</span>`]);
-  }
-  const gN = gI * (1 - v), net = gN - gM, cls = net < -.005 ? "bad" : "good";
-  oyun += row(["Toplam", m(gM), m(gI), m(gN)]);
-  $("cOyun").innerHTML = oyun;
-  $("cTl").innerHTML = tl;
-  $("cNet").className = "big " + cls;
-  $("cNet").textContent = (net < 0 ? "−" : "+") + m(Math.abs(net));
-  $("cOzet").innerHTML = `TL ${net < 0 ? "zararım" : "kârım"}: <b class="${cls}">${f(net / 1000 * num("cMTL"))} TL</b> (%${f(gM ? net / gM * 100 : 0, 1)})<br>Toplam cash: ${f(tCash)} · 1 cash: ${f(cashTl, 4)} TL`;
-  $("cBe").textContent = sat && baz ? `Başabaş marjı %${f((baz / (sat * (ekle ? 1 : 1 - v)) - 1) * 100, 1)}` : "İki 1m fiyatını da gir.";
+  pusHesapla();
 }
 
 function ekle(tip) {
@@ -297,6 +267,149 @@ $("gunTab").addEventListener("input", e => {
   if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} }
 });
 $("gunTab").addEventListener("focusin", e => { if (e.target.select && e.target.classList.contains("gkur")) e.target.select(); });
+// ---- Puss Pazarı ----
+const KAT_VERI = `Premium::Bronze Premium=716|Gold Premium=1996|Platinum Premium=2796|DC Premium=2159|EXP Premium=2796|WAR Premium=2599|Switching Premium=3596
+Yükseltme::Trina's Piece=800|Shadow Piece=959|Dragon's Scale=400|Tears of Karivdis=400
+Parşömen & İksir::150 Defense Scroll (S) ×15=49|150 Defense Scroll (L) ×30=79|300 Defense Scroll ×30=149|Scroll of Armor 350 ×30=249|500 Health Scroll ×30=49|1000 Health Scroll ×30=99|1500 Health Scroll ×30=149|2000 Health Scroll ×30=249|Health Scroll 60% ×30=299|Speed Potion ×30=79|Attack Damage Scroll ×30=159|Power of Lion Scroll (L) ×30=229|Power of Lion Scroll (S) ×15=129|Strength Scroll (L) ×30=169|Strength Scroll (S) ×10=69|Health Scroll (L) ×30=159|Health Scroll (S) ×10=69|Dexterity Scroll (L) ×30=169|Dexterity Scroll (S) ×10=69|Intelligence Scroll (L) ×30=69|Intelligence Scroll (S) ×10=29|Magic Power Scroll (L) ×30=69|Magic Power Scroll (S) ×10=39|Duration Item=59|Lesson of Master=859|Red Potion=9|Blue Potion=9|Premium Potion (HP)=192|Premium Potion (MP)=192|Voucher for 100 Health Potions=49|Voucher for 300 Health Potions=89|Voucher for 100 Magic Potions=49|Voucher for 300 Magic Potions=89|HP Maestro Voucher=200|MP Maestro Voucher=200|60% Re-Spawn Scroll=69
+EXP & Bonus::Symbol of Gladiator ×1=109|Symbol of Gladiator ×5=499|Symbol of Gladiator ×10=769|Symbol of Warrior ×1=109|Symbol of Warrior ×5=499|Symbol of Warrior ×10=769|Symbol of Growth=249|Hyper Noah Scroll=149|NP Increase Item ×10=799|Dryad Voucher (30 Days)=699|Oreads Voucher (30 Days)=699|Nereids Voucher=112|War Tattoo Voucher (30 Days)=187
+Hizmet & Kupon::Name Change Scroll=2000|Clan Name Change Scroll=399|Clan Contribution Certificate=1040|Gender Change=749|Nation Transfer=1599|Character Seal Scroll=2800|Redistribution Item=799|Appearance Change=125|Familiar Name Change=349|Voucher for Magic Bag=89|VIP Vault Key=349|Arrange Line=349|Merchant Concentration=159|Menicia's Official List Coupon=360|Seal Exchange Voucher ×10=79|Medium Level Seal Exchange ×50=379|Voucher for Automatic Pet Looting=248|Teleportation Item=99|Genie Hammer=99|Spirit of Genie ×10=149
+Kutu & Etkinlik::Dragon Box=280|Pandora's Box=210|Gold Dragon Egg=180|Special Monster Staff=240|Monster Summon Staff=249|Chaos Map Coupon=35|Ancient Text=25|Punishment Stick + Wing=999
+Kostüm & Dönüşüm::Dragon's Wing=899|Voucher for a Pathos Glove=249|Pathos Package ×2=479|Minerva Package=729|Yeniceri Armor=429|Yeniceri Helmet=349|Valkyrie Armor Certificate=429|Valkyrie Helmet=349|Gryphon Armor Certificate=429|Gryphon Helmet=349|Bahamut Armor Certificate=429|Bahamut Helmet=349|Menissiah Transform Scroll (El Morad) ×20=249|Menissiah Transform Scroll (Karus) ×20=249|Hera Transform Scroll (El Morad) ×20=249|Hera Transform Scroll (Karus) ×20=249|Patrick Transform Scroll (El Morad) ×20=149|Patrick Transform Scroll (Karus) ×20=149|Cougar Transform Scroll (El Morad) ×20=149|Cougar Transform Scroll (Karus) ×20=149|Crisis (El Morad) ×20=289|Ibex (Karus) ×20=289|Magpie (El Morad) ×20=289|Magpie (Karus) ×20=289
+Pet::Cuff Binder Pet=299|Giga Hammer Pet=349|Krowaz Pet=499|Bunevelys Pet=209|Astarod Pet=209|Pidama Pet=299`;
+const KAT = [], URUN = [];
+KAT_VERI.split("\n").forEach(l => { const [c, r] = l.split("::"); KAT.push(c); r.split("|").forEach(s => { const i = s.lastIndexOf("="); URUN.push({n: s.slice(0, i), c, cash: +s.slice(i + 1)}); }); });
+let pus = {stok: [], sat: []}, pKat = "Premium", pTm;
+const pAd = s => String(s).trim().toLowerCase();
+const pBul = n => URUN.find(u => pAd(u.n) === pAd(n));
+const pn = s => parseFloat(String(s).replace(",", ".")) || 0;
+const pm = x => { let s = f(Math.abs(x), 3); if (s.includes(",")) s = s.replace(/0+$/, "").replace(/,$/, ""); return (x < -.0005 ? "−" : "") + s + "m"; };
+const pmg = x => (x < -.0005 ? "−" : "+") + pm(Math.abs(x));
+const pusPar = () => { const v = Math.min(num("cVergi") / 100, .99), ekle = $("cEkle").checked; return {v, ekle, bol: ekle ? 1 - v : 1, sat: num("cSat"), baz: num("cBaz"), cashTl: num("cCash") / 3200, marj: num("cMg") / 100}; };
+const pMal = (u, P) => P.sat ? u.cash * P.cashTl / P.sat : 0;
+const pIlan = (mal, P) => mal * (1 + P.marj) / P.bol;
+const toast = (txt, btn, fn) => {
+  $("undoT").textContent = txt; $("undoB").textContent = btn;
+  $("undoB").onclick = () => { $("undo").hidden = true; fn(); };
+  $("undo").hidden = false; clearTimeout(pTm); pTm = setTimeout(() => { $("undo").hidden = true; }, 8000);
+};
+function pusYukle(d) {
+  const ps = d.pus, inp = d.inp || {};
+  if (ps && typeof ps === "object") {
+    pus = {
+      stok: (Array.isArray(ps.stok) ? ps.stok : []).filter(x => x && typeof x.n === "string" && x.n).map(x => ({n: x.n, a: +x.a || 0, p: +x.p || 0})),
+      sat: (Array.isArray(ps.sat) ? ps.sat : []).filter(x => x && typeof x.n === "string" && x.a > 0 && x.p > 0 && x.kur > 0).map(x => ({n: x.n, a: +x.a, p: +x.p, d: x.d || "", mal: +x.mal || 0, kur: +x.kur, v: +x.v || 0}))
+    };
+  } else { // eski Genie girdilerini taşı
+    pus = {stok: [], sat: []};
+    if (pn(inp.cG) > 0) pus.stok.push({n: "Spirit of Genie ×10", a: Math.floor(pn(inp.cG)), p: pn(inp.cPg)});
+    if (pn(inp.cH) > 0) pus.stok.push({n: "Genie Hammer", a: Math.floor(pn(inp.cH)), p: pn(inp.cPh)});
+  }
+}
+function pusHesapla() {
+  const P = pusPar(), act = document.activeElement;
+  const keep = act && act.classList && act.classList.contains("pin") ? {k: act.dataset.k, f: act.dataset.f, v: act.value, pos: act.selectionStart} : null;
+  const sold = new Map();
+  pus.sat.forEach(x => { const k = pAd(x.n), s = sold.get(k) || {a: 0, g: 0}; s.a += x.a; s.g += x.a * x.p; sold.set(k, s); });
+  let ta = 0, tm = 0, tg = 0, tk = 0, tl = 0;
+  const gr = new Map();
+  pus.sat.forEach(x => {
+    const mal = x.a * x.mal, gel = x.a * x.p * (1 - x.v), kr = gel - mal, kl = kr * x.kur;
+    ta += x.a; tm += mal; tg += gel; tk += kr; tl += kl;
+    const key = (x.d || "") + "|" + x.n, g = gr.get(key) || {d: x.d || "", n: x.n, a: 0, mal: 0, gel: 0, kr: 0, kl: 0};
+    g.a += x.a; g.mal += mal; g.gel += gel; g.kr += kr; g.kl += kl; gr.set(key, g);
+  });
+  let eldeA = 0, eldeM = 0;
+  pus.stok.forEach(x => { const k = Math.max(x.a - (sold.get(pAd(x.n)) || {a: 0}).a, 0), u = pBul(x.n); eldeA += k; eldeM += k * (u ? pMal(u, P) : 0); });
+  const c = tk < -.0005 ? "bad" : "good", var_ = pus.sat.length > 0;
+  $("cNet").className = "big " + c; $("cNet").textContent = var_ ? pmg(tk) : "–";
+  $("cOzet").innerHTML = var_ ? `Net ${tk < 0 ? "zarar" : "kâr"}: <b class="${c}">${f(tl)} TL</b> (%${f(tm ? tk / tm * 100 : 0, 1)})` : "Satış ekleyince sonuç burada görünür.";
+  $("cStats").innerHTML = var_ ? st("Satılan adet", f(ta)) + st("Toplam maliyet", pm(tm)) + st("Satış geliri (vergi sonrası)", pm(tg)) + st("Net kâr (m)", pmg(tk), c) + st("Net kâr (TL)", f(tl) + " TL", c) + (eldeA ? st("Elde kalan", `${f(eldeA)} adet · ${pm(eldeM)}`) : "") : "";
+  let t = row(["", "Ürün", "Gün", "Adet", "Maliyet", "Satış geliri", "Kâr (m)", "Kâr (TL)"], "th");
+  [...gr.values()].sort((a, b) => b.d.localeCompare(a.d) || a.n.localeCompare(b.n)).forEach(g => {
+    const k = g.kr < -.0005 ? "bad" : "good";
+    t += row([`<button type="button" data-act="grupSil" data-d="${esc(g.d)}" data-n="${esc(g.n)}">Sil</button>`, esc(g.n), gun(g.d), f(g.a), pm(g.mal), pm(g.gel), `<span class="${k}">${pmg(g.kr)}</span>`, `<span class="${k}">${f(g.kl)} TL</span>`]);
+  });
+  if (gr.size) t += row(["", "<b>Toplam</b>", "", `<b>${f(ta)}</b>`, `<b>${pm(tm)}</b>`, `<b>${pm(tg)}</b>`, `<b class="${c}">${pmg(tk)}</b>`, `<b class="${c}">${f(tl)} TL</b>`]);
+  $("cGun").innerHTML = gr.size ? t : "";
+  $("cBe").textContent = P.sat && P.baz ? `Başabaş marjı %${f((P.baz / (P.sat * (P.ekle ? 1 : 1 - P.v)) - 1) * 100, 1)}` : "İki 1m fiyatını da gir.";
+
+  let s = row(["", "Ürün", "Adet", "Pazar (m)", "Maliyet", "Satılan", "Ort. satış", "Kalan"], "th");
+  pus.stok.forEach((x, i) => {
+    const u = pBul(x.n), mal = u ? pMal(u, P) : 0, sd = sold.get(pAd(x.n)) || {a: 0, g: 0};
+    const val = fld => keep && keep.k == i && keep.f === fld ? keep.v : (x[fld] ? String(x[fld]).replace(".", ",") : "");
+    s += row([`<button type="button" data-act="sat" data-i="${i}">Sat</button> <button type="button" data-act="stokSil" data-i="${i}">Çıkar</button>`, esc(x.n),
+      `<input class="pin" data-k="${i}" data-f="a" inputmode="numeric" value="${esc(val("a"))}" aria-label="${esc(x.n)} adet">`,
+      `<input class="pin" data-k="${i}" data-f="p" inputmode="decimal" value="${esc(val("p"))}" placeholder="${mal ? f(pIlan(mal, P), 3) : ""}" aria-label="${esc(x.n)} pazar fiyatı (m)">`,
+      pm(mal), f(sd.a), sd.a ? pm(sd.g / sd.a) : "–", f(x.a - sd.a)]);
+  });
+  $("pStok").innerHTML = pus.stok.length ? s : `<tr><td class="bos">Aşağıdaki listeden "Ekle" ile ürün ekle.</td></tr>`;
+  if (keep) { const n = document.querySelector(`.pin[data-k="${keep.k}"][data-f="${keep.f}"]`); if (n) { n.focus(); try { n.setSelectionRange(keep.pos, keep.pos); } catch (_) {} } }
+
+  let h = row(["", "Ürün", "Gün", "Adet", "Maliyet", "Satış", "Kâr (m)", "Kâr (TL)"], "th");
+  pus.sat.forEach((x, i) => {
+    const kr = x.a * (x.p * (1 - x.v) - x.mal), k = kr < -.0005 ? "bad" : "good";
+    h += row([`<button type="button" data-act="satSil" data-i="${i}">Sil</button>`, esc(x.n), gun(x.d), f(x.a), pm(x.mal), pm(x.p), `<span class="${k}">${pmg(kr)}</span>`, `<span class="${k}">${f(kr * x.kur)} TL</span>`]);
+  });
+  if (var_) h += row(["", "<b>Toplam</b>", "", `<b>${f(ta)}</b>`, "", "", `<b class="${c}">${pmg(tk)}</b>`, `<b class="${c}">${f(tl)} TL</b>`]);
+  $("pSat").innerHTML = var_ ? h : `<tr><td class="bos">Henüz satış yok.</td></tr>`;
+
+  $("pKat").innerHTML = ["Tümü", ...KAT].map(k => `<button type="button" data-act="kat" data-k="${esc(k)}" aria-pressed="${k === pKat}">${esc(k)}</button>`).join("");
+  const q = pAd($("pAra").value);
+  const liste = URUN.map((u, i) => [u, i]).filter(([u]) => q ? pAd(u.n).includes(q) : pKat === "Tümü" || u.c === pKat);
+  let l = row(["Ürün", "Cash", "Maliyet", "Satış fiyatı", ""], "th");
+  liste.forEach(([u, i]) => { const mal = pMal(u, P); l += row([esc(u.n), f(u.cash), pm(mal), mal ? pm(pIlan(mal, P)) : "–", `<button type="button" data-act="ekle" data-u="${i}">Ekle</button>`]); });
+  $("pList").innerHTML = liste.length ? l : `<tr><td class="bos">Ürün bulunamadı.</td></tr>`;
+}
+function pusSatEkle() {
+  const P = pusPar(), u = pBul($("pN").value), a = parseInt($("pA").value.replace(/\D/g, ""), 10) || 0, p = pn($("pP").value), h = $("pHata");
+  if (!u || !a || !(p > 0)) { h.textContent = "Listeden bir ürün seç; adet ve satış fiyatını (m) gir. Örnek: 50 adet, 7,5"; return; }
+  if (!P.sat) { h.textContent = "Önce Girdiler'e \"Satarken 1m (TL)\" yaz."; return; }
+  h.textContent = "";
+  // maliyet, kur ve vergi kayıt anında sabitlenir
+  pus.sat.push({n: u.n, a, p, d: $("pD").value || bugun(), mal: pMal(u, P), kur: P.sat, v: P.v});
+  $("pA").value = ""; $("pA").focus(); kaydet(); pusHesapla();
+}
+$("pUrun").innerHTML = URUN.map(u => `<option value="${esc(u.n)}">`).join("");
+$("pD").value = bugun();
+$("pEkle").addEventListener("click", pusSatEkle);
+["pN", "pA", "pP"].forEach(id => $(id).addEventListener("keydown", e => { if (e.key === "Enter") pusSatEkle(); }));
+$("pAra").addEventListener("input", pusHesapla);
+$("pStok").addEventListener("input", e => {
+  const i = e.target.closest(".pin"); if (!i) return;
+  const x = pus.stok[+i.dataset.k]; if (!x) return;
+  x[i.dataset.f] = i.dataset.f === "a" ? Math.floor(pn(i.value)) : pn(i.value);
+  kaydet(); pusHesapla();
+});
+$("pStok").addEventListener("focusin", e => { if (e.target.classList.contains("pin")) e.target.select(); });
+document.getElementById("tabGenie").addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const a = b.dataset.act, i = +b.dataset.i;
+  if (a === "grupSil") {
+    const d = b.dataset.d, n = b.dataset.n, onceki = pus.sat.slice();
+    pus.sat = pus.sat.filter(x => !((x.d || "") === d && x.n === n));
+    const k = onceki.length - pus.sat.length;
+    kaydet(); pusHesapla();
+    toast(`${n} · ${d ? gun(d) : "tarihsiz"}: ${k} satış silindi`, "Geri al", () => { pus.sat = onceki; kaydet(); pusHesapla(); });
+  } else if (a === "sat") {
+    const x = pus.stok[i]; if (!x) return;
+    $("pN").value = x.n; $("pP").value = x.p ? String(x.p).replace(".", ",") : "";
+    $("pN").scrollIntoView({behavior: "smooth", block: "center"});
+    setTimeout(() => $("pA").focus(), 350);
+  } else if (a === "kat") { pKat = b.dataset.k; $("pAra").value = ""; pusHesapla(); }
+  else if (a === "stokSil" || a === "satSil") {
+    const arr = a === "stokSil" ? pus.stok : pus.sat, x = arr.splice(i, 1)[0];
+    kaydet(); pusHesapla();
+    toast(`${x.n} ${a === "stokSil" ? "çıkarıldı" : "satışı silindi"}`, "Geri al", () => { arr.splice(i, 0, x); kaydet(); pusHesapla(); });
+  } else if (a === "ekle") {
+    const u = URUN[+b.dataset.u];
+    let k = pus.stok.findIndex(x => pAd(x.n) === pAd(u.n)), yeni = k < 0;
+    if (yeni) { pus.stok.push({n: u.n, a: 0, p: 0}); k = pus.stok.length - 1; kaydet(); pusHesapla(); }
+    toast(`${u.n} ${yeni ? "eklendi" : "zaten listede"}`, "Oraya git", () => {
+      $("pStokSec").scrollIntoView({behavior: "smooth", block: "start"});
+      setTimeout(() => { const n = document.querySelector(`.pin[data-k="${k}"][data-f="a"]`); if (n) n.focus(); }, 450);
+    });
+  }
+});
 $("aD").value = $("sD").value = bugun();
 const showApp = async user => {
   const d = await api("/api/data");
