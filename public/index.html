@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>İtem alım-satım takibi</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="auth" data-mod="login">
+<header><h1>İtem alım-satım takibi</h1></header>
+<section>
+  <div class="tabs" role="tablist"><button type="button" data-mod="login" role="tab" aria-selected="true">Giriş yap</button><button type="button" data-mod="reg" role="tab" aria-selected="false">Kayıt ol</button></div>
+  <form id="authForm">
+    <label id="lblL" data-modes="login reg">Kullanıcı adı veya e-posta<input id="fL" autocomplete="username" required></label>
+    <label data-modes="reg forgot">E-posta<input id="fE" type="email" autocomplete="email" required></label>
+    <label data-modes="login reg reset">Şifre<small>En az 8 karakter</small><input id="fP" type="password" autocomplete="current-password" required minlength="8"></label>
+    <label data-modes="reg reset">Şifre tekrar<input id="fP2" type="password" autocomplete="new-password" required></label>
+    <div class="warn" id="authErr" role="alert"></div>
+    <div class="ok" id="authOk" role="status"></div>
+    <button type="submit" id="authBtn">Giriş yap</button>
+    <button type="button" id="linkForgot" data-modes="login">Şifremi unuttum</button>
+    <button type="button" id="linkBack" data-modes="forgot reset">Girişe dön</button>
+  </form>
+  <p class="note">Kişisel verilerinin nasıl işlendiğini <a href="/kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a>’nde bulabilirsin.</p>
+</section>
+</main>
+<main id="app" hidden>
+<header class="hd"><h1>İtem alım-satım takibi</h1><div class="who"><span id="kullanici"></span><button type="button" id="cikis">Çıkış</button><button type="button" id="hesapSil">Hesabı sil</button></div></header>
+<p class="note" id="syncMsg" style="margin:0" aria-live="polite"></p>
+<nav class="vtabs" role="tablist"><button type="button" data-tab="takip" role="tab" aria-selected="true">Takip</button><button type="button" data-tab="genie" role="tab" aria-selected="false">Genie maliyeti</button></nav>
+<div id="tabTakip">
+
+<section>
+  <h2>Alış kaydı</h2>
+  <div class="form">
+    <label>İtem<input id="aN" list="urunler" placeholder="Genie" autocomplete="off"></label>
+    <label>Adet<input id="aA" inputmode="numeric" placeholder="15"></label>
+    <label>Alış fiyatı (k)<input id="aP" inputmode="decimal" placeholder="6.500"></label>
+    <label>Gün<input id="aD" type="date"></label>
+    <button type="button" id="aEkle">Ekle</button>
+  </div>
+  <div class="warn" id="aHata"></div>
+  <div class="scroll"><table id="aTab"></table></div>
+  <div class="stats" id="aToplam"></div>
+  <p class="note">Fiyatı k olarak yaz: 7.200 ya da 7,2m. Satışlar, aynı itemin en eski alışından başlayarak düşülür (ilk giren ilk çıkar). "Kalan" sütunu satılmamış adedi gösterir.</p>
+</section>
+
+<section>
+  <h2>Satış kaydı</h2>
+  <div class="form sf">
+    <label class="w2">İtem<select id="sN"></select></label>
+    <label class="w2">Hangi alıştan<select id="sL"></select></label>
+    <label>Adet<input id="sA" inputmode="numeric" placeholder="15"></label>
+    <label>Satış fiyatı (k)<input id="sP" inputmode="decimal" placeholder="7.200"></label>
+    <label>Gün<input id="sD" type="date"></label>
+    <button type="button" id="sEkle">Ekle</button>
+  </div>
+  <div class="warn" id="sHata"></div>
+  <div class="scroll"><table id="sTab"></table></div>
+  <datalist id="urunler"></datalist>
+</section>
+
+<section>
+  <h2>Ürün özeti</h2>
+  <div class="scroll"><table id="ozetTab"></table></div>
+  <div class="warn" id="uyari"></div>
+</section>
+
+<section aria-live="polite">
+  <h2>Kâr hesaplama</h2>
+  <div class="grid">
+    <label>Oyun parasını satarken 1m (TL)<input class="ayar" id="mTL" inputmode="decimal" value="12"></label>
+    <label>Satış vergisi (%)<input class="ayar" id="vergi" inputmode="decimal" value="3"></label>
+  </div>
+  <div id="net" class="big"></div>
+  <div id="ozet"></div>
+  <div class="stats" id="kstats"></div>
+  <div class="actions">
+    <button type="button" id="kopya">Özeti kopyala</button>
+    <button type="button" id="temizle">Kayıtları temizle</button>
+    <span id="kmsg" class="note" style="margin:0"></span>
+  </div>
+</section>
+
+<section aria-live="polite">
+  <h2>Toplam sermaye</h2>
+  <div class="grid"><label>Başlangıç sermayesi<small>Gerçekleşen kâr üstüne eklenir</small><input class="ayar" id="sermaye" inputmode="decimal" value="0"></label><label>Birim<small>Oyun parası: 7.200 (k) ya da 50m yaz</small><select class="ayar" id="sBirim"><option value="tl">TL</option><option value="k">Oyun parası</option></select></label></div>
+  <div class="stats" id="sstats"></div>
+</section>
+<section>
+  <h2>Günlük kâr</h2>
+  <div class="scroll"><table id="gunTab"></table></div>
+  <p class="note">Kâr, o gün yapılan satışların net geliri ile düşülen alış maliyeti arasındaki farktır.</p>
+</section>
+</div>
+<div id="tabGenie" hidden>
+<section>
+  <h2>Girdiler</h2>
+  <div class="grid">
+    <label class="full">3200 cash kaç TL?<input class="ayar" id="cCash" inputmode="decimal" value="1900"></label>
+    <label>Cash alırken 1m (TL)<input class="ayar" id="cBaz" inputmode="decimal" value="13,5"></label>
+    <label>Satarken 1m (TL)<input class="ayar" id="cSat" inputmode="decimal" value="12"></label>
+    <label>Genie kâr marjı (%)<input class="ayar" id="cMg" inputmode="decimal" value="15"></label>
+    <label>Hammer kâr marjı (%)<input class="ayar" id="cMh" inputmode="decimal" value="15"></label>
+    <label class="full">Satış vergisi (%)<input class="ayar" id="cVergi" inputmode="decimal" value="3"></label>
+    <label>Genie adedi<input class="ayar" id="cG" inputmode="numeric" value="129"></label>
+    <label>Hammer adedi<input class="ayar" id="cH" inputmode="numeric" value="129"></label>
+    <label>Genie pazar fiyatı (m)<input class="ayar" id="cPg" inputmode="decimal" value="8" placeholder="boş = marja göre"></label>
+    <label>Hammer pazar fiyatı (m)<input class="ayar" id="cPh" inputmode="decimal" value="5,3" placeholder="boş = marja göre"></label>
+  </div>
+  <label class="check"><input class="ayar" type="checkbox" id="cEkle">Vergiyi satış fiyatına ekle</label>
+</section>
+<section aria-live="polite">
+  <h2>Sonuç</h2>
+  <label style="margin-bottom:14px">Kazandığın m'yi satarken 1m (TL)<input class="ayar" id="cMTL" inputmode="decimal" value="12"></label>
+  <div id="cNet" class="big"></div>
+  <div id="cOzet"></div>
+  <p class="note" id="cBe"></p>
+</section>
+<section>
+  <h2>Oyun parası (satarken 1m fiyatına göre)</h2>
+  <div class="scroll"><table id="cOyun"></table></div>
+</section>
+<section>
+  <h2>TL detayı (ilan: cash alırken 1m fiyatına göre)</h2>
+  <div class="scroll"><table id="cTl"></table></div>
+</section>
+</div>
+<footer class="note"><a href="/kvkk.html" target="_blank" rel="noopener">KVKK Aydınlatma Metni</a></footer>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>
