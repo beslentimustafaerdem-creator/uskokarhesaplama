@@ -76,3 +76,11 @@ mark.doldur{background:color-mix(in srgb,var(--acc) 30%,transparent);color:inher
 #pStok td:first-child,#pSat td:first-child{text-align:left}
 #undo{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:12px;align-items:center;max-width:92vw;background:var(--fg);color:var(--bg);padding:10px 14px;border-radius:12px;box-shadow:0 4px 18px #0005;z-index:9;font-size:.85rem}
 #undo button{background:transparent;color:inherit;border-color:currentColor;font-weight:600}
+.gunsec{max-width:320px;margin:4px 0 8px}
+#app{max-width:880px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+.ptabs{display:flex;gap:6px;overflow-x:auto;position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
+.ptabs button{flex:1 1 auto;white-space:nowrap;padding:10px 14px;font-weight:600}
+.ptabs button[aria-selected=true]{background:var(--acc);color:var(--card);border-color:var(--acc)}
+.fold{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.fold .fh{font-weight:600;color:var(--acc);margin-bottom:10px}
